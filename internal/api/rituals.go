@@ -71,6 +71,9 @@ type RitualsOptions struct {
 	Hub             RitualsHub
 	RoomService     livekit.RoomService
 	JWTSecret       string
+	// VoiceState is the process's one voice tracker, the same one the
+	// LiveKit webhook and routes use; /spaces/fresh counts calls from it.
+	VoiceState *VoiceState
 }
 
 type ritualsRuntime struct {
@@ -84,6 +87,8 @@ type ritualsRuntime struct {
 	personSecret []byte
 	// seatActivity gates the hub's activity hook (rituals_activity.go).
 	seatActivity ritualsSeatActivityGate
+	// voice is the production VoiceState (nil: no call is ever counted).
+	voice *VoiceState
 }
 
 var ritualsCurrent atomic.Pointer[ritualsRuntime]
@@ -142,6 +147,7 @@ func EnableRituals(opts RitualsOptions) (chi.Router, error) {
 		hub:         opts.Hub,
 		roomService: roomService,
 		now:         time.Now,
+		voice:       opts.VoiceState,
 	}
 	rt.personSecret = ritualsPersonKeySecret(opts.JWTSecret)
 	ritualsCurrent.Store(rt)

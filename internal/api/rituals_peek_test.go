@@ -177,10 +177,11 @@ func TestRitualsSeatsAndMarksDB(t *testing.T) {
 	marks := func(want ...string) {
 		t.Helper()
 		pairs := []ritualsFreshPair{{Sp: sp, Sub: subA}, {Sp: sp, Sub: subB}, {Sp: sp, Sub: subC}, {Sp: unknown, Sub: subA}}
-		got, err := rt.queryMarks(httptest.NewRequest(http.MethodPost, "/", nil), pairs)
+		res, err := rt.queryFresh(ctx, pairs)
 		if err != nil {
 			t.Fatal(err)
 		}
+		got := res.Marks
 		if len(got) != len(want) {
 			t.Fatalf("marks = %v, want %v", got, want)
 		}
