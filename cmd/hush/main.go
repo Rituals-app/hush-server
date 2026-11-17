@@ -141,6 +141,10 @@ func main() {
 				slog.Error("rituals: bootstrap failed", "err", err)
 				os.Exit(1)
 			}
+			// Count (read only, number only, never fatal) the native DM
+			// guilds between Rituals seats left from before ritualsAllowDM
+			// refused them all; off the startup path.
+			go api.RitualsReportDMGuilds(context.Background(), pool)
 		}
 
 		// Seed handshake cache from instance_config at startup.
