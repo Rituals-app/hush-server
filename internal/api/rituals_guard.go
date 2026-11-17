@@ -167,33 +167,20 @@ func ritualsSearchUsers(w http.ResponseWriter, r *http.Request, query string, li
 	return true
 }
 
-// ritualsAllowDM limits POST /api/guilds/dm to people who share a (non-DM)
-// space with the caller; anyone else looks like an unknown user.
+// ritualsAllowDM refuses every native Hush DM in Rituals mode (wave 2
+// §1.6): POST /api/guilds/dm, which both creates a DM guild and opens an
+// existing one, answers 404 "user not found" for anyone, so a refusal looks
+// the same as an unknown user. People reach each other through Rituals-owned
+// Spaces only; a native DM would be a device-to-device channel that outlives
+// unfriending and sits outside every Rituals sync. Sharing a Space (a task or
+// friend Space is a non-DM guild) no longer opens one. Outside Rituals mode it
+// allows everything (upstream behaviour).
 func ritualsAllowDM(w http.ResponseWriter, r *http.Request, callerID, otherID string) bool {
-	rt := ritualsActive()
-	if rt == nil {
+	if ritualsActive() == nil {
 		return true
 	}
-	if _, err := uuid.Parse(otherID); err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
-		return false
-	}
-	var shared bool
-	if err := rt.pool.QueryRow(r.Context(), `
-		SELECT EXISTS (
-			SELECT 1 FROM server_members a
-			JOIN server_members b ON b.server_id = a.server_id
-			JOIN servers s        ON s.id = a.server_id AND s.is_dm = false
-			WHERE a.user_id = $1 AND b.user_id = $2)`, callerID, otherID).Scan(&shared); err != nil {
-		slog.Error("rituals: shared space check", "err", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to look up user"})
-		return false
-	}
-	if !shared {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
-		return false
-	}
-	return true
+	writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
+	return false
 }
 
 // ---------- MLS ----------
