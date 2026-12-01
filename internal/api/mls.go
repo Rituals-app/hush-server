@@ -412,8 +412,9 @@ func (h *mlsHandler) putGroupInfo(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if rt := ritualsTextCommitActive(groupType); rt != nil {
-		// Rituals: text group info only moves forward; the reply is 204
-		// even when the guard skipped the write (wire contract D6).
+		// Rituals: text group info only moves forward and a stored epoch-0
+		// row is never replaced at epoch 0; the reply is 204 even when the
+		// guard skipped the write (wire contract D6).
 		if err := rt.putTextGroupInfo(r.Context(), channelID, groupInfoBytes, req.Epoch, req.Ciphersuite); err != nil {
 			slog.Error("mls: upsert group info", "err", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to store group info"})

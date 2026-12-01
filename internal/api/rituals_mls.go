@@ -141,7 +141,13 @@ SELECT GREATEST(
 	          WHERE channel_id = $1 AND ciphersuite = $2), 0))`
 
 // ritualsTextGroupInfoSQL upserts text group info only forward: an older
-// epoch never overwrites a newer one (D6).
+// epoch never overwrites a newer one (D6). At epoch 0 the first row stays:
+// two devices that each create the group at once both PUT epoch 0, and a
+// later epoch-0 PUT replacing the first would leave the first creator in a
+// private group of one (train 29). An equal epoch >= 1 still overwrites, so
+// the post-merge PUT replaces the pre-merge info its commit carried. One
+// statement: a concurrent epoch-0 insert waits on the unique index and then
+// sees the stored row in the WHERE.
 const ritualsTextGroupInfoSQL = `
 INSERT INTO mls_group_info (channel_id, group_type, group_info_bytes, epoch, ciphersuite, updated_at)
 VALUES ($1, 'text', $2, $3, $4, now())
@@ -149,7 +155,8 @@ ON CONFLICT (channel_id, group_type, ciphersuite) WHERE channel_id IS NOT NULL
 DO UPDATE SET group_info_bytes = EXCLUDED.group_info_bytes,
               epoch = EXCLUDED.epoch,
               updated_at = now()
-WHERE mls_group_info.epoch <= EXCLUDED.epoch`
+WHERE mls_group_info.epoch <= EXCLUDED.epoch
+  AND NOT (mls_group_info.epoch = 0 AND EXCLUDED.epoch = 0)`
 
 // ritualsTextCommitActive reports whether a text commit or group info write
 // on this request goes through the Rituals CAS.
@@ -164,8 +171,8 @@ func ritualsTextCommitActive(groupType string) *ritualsRuntime {
 	return rt
 }
 
-// putTextGroupInfo is the Rituals text PUT: monotonic, and the caller replies
-// 204 whether or not the guard skipped the write.
+// putTextGroupInfo is the Rituals text PUT: monotonic, the first epoch-0 row
+// stays, and the caller replies 204 whether or not the guard skipped the write.
 func (rt *ritualsRuntime) putTextGroupInfo(ctx context.Context, channelID string, groupInfo []byte, epoch int64, ciphersuite int) error {
 	_, err := rt.pool.Exec(ctx, ritualsTextGroupInfoSQL, channelID, groupInfo, epoch, ciphersuite)
 	return err
