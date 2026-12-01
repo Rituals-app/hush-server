@@ -159,6 +159,10 @@ func BuildServer(d Deps) (http.Handler, *ws.Hub) {
 		// a no-op when LiveKit is not configured.
 		roomService := livekit.NewTwirpRoomService(cfg.LiveKitURL, cfg.LiveKitAPIKey, cfg.LiveKitAPISecret)
 
+		// The one voice-state tracker: the LiveKit routes and webhook below
+		// share it, and (Rituals fork) /spaces/fresh counts calls from it.
+		voiceState := api.NewVoiceState()
+
 		// Rituals fork: Spaces routes plus the hooks in upstream handlers
 		// (internal/api/rituals*.go). main validated the settings already.
 		if cfg.RitualsMode {
@@ -169,6 +173,7 @@ func BuildServer(d Deps) (http.Handler, *ws.Hub) {
 				Hub:             wsHub,
 				RoomService:     roomService,
 				JWTSecret:       cfg.JWTSecret,
+				VoiceState:      voiceState,
 			})
 			if err != nil {
 				slog.Error("rituals: spaces disabled", "err", err)
@@ -219,7 +224,6 @@ func BuildServer(d Deps) (http.Handler, *ws.Hub) {
 			d.StartedAt,
 		))
 
-		voiceState := api.NewVoiceState()
 		r.Get("/ws", ws.Handler(wsHub, cfg.JWTSecret, pool, cfg.CORSOrigin, cfg.WSAllowedOrigins...))
 		r.Mount("/api/livekit", api.LiveKitRoutesWithVoiceStateAndPublicURL(
 			pool,
